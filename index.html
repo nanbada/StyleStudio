@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ClothLab 아틀리에 · 3D 의상·포즈 스튜디오</title>
+  <link rel="stylesheet" href="src/style.css" />
+  <script>
+    window.__clothlabErr = function (msg) {
+      var el = document.getElementById('loadingOverlay');
+      if (el) {
+        el.classList.remove('hidden');
+        el.innerHTML = '<div style="color:#ffb4b4;font-size:14px;padding:0 24px;text-align:center;line-height:1.5;">실행 오류: ' + String(msg || 'Unknown error').replace(/</g, '&lt;') + '</div>';
+      }
+    };
+    window.addEventListener('error', function (e) { window.__clothlabErr(e.message || (e.error && e.error.message)); });
+    window.addEventListener('unhandledrejection', function (e) { window.__clothlabErr(e.reason && (e.reason.message || e.reason)); });
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loader-brand">CLOTHLAB <em>ATELIER</em></div>
+    <div class="spinner"></div>
+    <div class="loading-text" data-i18n="loadingText">로딩 중…</div>
+  </div>
+
+  <div class="drop-overlay" id="dropOverlay">
+    <div class="drop-box" data-i18n="dropText">여기에 의상을 놓아주세요</div>
+  </div>
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">CLOTHLAB</span>
+      <span class="brand-sub">ATELIER</span>
+    </div>
+    <div class="now-playing">
+      <span class="np-item" id="npPose">—</span>
+      <span class="np-dot"></span>
+      <span class="np-item" id="npGarment">—</span>
+    </div>
+    <div class="hud">
+      <div class="hud-pill"><span data-i18n="hudFps">FPS</span><strong id="statFps">60</strong></div>
+      <div class="hud-pill"><span data-i18n="hudVerts">입자</span><strong id="statVerts">0</strong></div>
+      <div class="hud-pill hud-wide"><span data-i18n="hudTension">원단 장력</span><strong id="statTension">0.0%</strong></div>
+      <div class="hud-pill hud-ties"><span data-i18n="hudTies">매듭</span><strong id="statPins">0/0</strong></div>
+    </div>
+    <div class="top-actions">
+      <button class="tbtn" id="btnTurntable" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/></svg>
+        <span data-i18n="btnTurntable">턴테이블</span>
+      </button>
+      <button class="tbtn icon-only-m" id="btnAudio" type="button" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <span data-i18n="audioOn">사운드</span>
+      </button>
+      <button class="tbtn gold" id="btnSnapshot" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
+        <span data-i18n="btnSnapshot">4K 스냅샷</span>
+      </button>
+      <div class="lang-switch" id="langButtons"></div>
+    </div>
+  </header>
+
+  <!-- ================= DOCK RAIL / MOBILE TAB BAR ================= -->
+  <nav class="dock" id="dock" aria-label="Atelier dock">
+    <button class="dock-tab active" data-tab="garment" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2 2 0 1 0-2 2c0 1.2.9 1.8 2 2.2 1.1.4 2 .9 2 2.1L8 14l-4 3 2 3 4-2h4l4 2 2-3-4-3-6-3.7"/></svg>
+      <span data-i18n="tabGarment">의상</span>
+    </button>
+    <button class="dock-tab" data-tab="fabric" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c3-2 5 1 8 0s5-2 8 0v10c-3-2-5 1-8 0s-5-2-8 0z"/><path d="M4 12c3-2 5 1 8 0s5-2 8 0"/></svg>
+      <span data-i18n="tabFabric">원단</span>
+    </button>
+    <button class="dock-tab" data-tab="pose" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v6m0 0-3 6m3-6 3 6m-5-8 4-2 3 2"/></svg>
+      <span data-i18n="tabPose">포즈</span>
+    </button>
+    <button class="dock-tab" data-tab="body" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M8 9h8l-1 5h-2l1 6h-2l-1-5-1 5H8l1-6H7z"/></svg>
+      <span data-i18n="tabBody">체형·외관</span>
+    </button>
+    <button class="dock-tab" data-tab="light" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5 6l2 2m10-2-2 2M3 13h3m12 0h3"/><path d="M8.5 13a3.5 3.5 0 1 1 7 0c0 1.4-.8 2.2-1.4 3.2-.3.5-.6 1-.6 1.8h-3c0-.8-.3-1.3-.6-1.8-.6-1-1.4-1.8-1.4-3.2z"/><path d="M10 21h4"/></svg>
+      <span data-i18n="tabLight">조명·물리</span>
+    </button>
+    <button class="dock-tab" data-tab="camera" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12" rx="2.5"/><circle cx="12" cy="13" r="3.2"/><path d="M8 7l1.2-2h5.6L16 7"/></svg>
+      <span data-i18n="tabCamera">카메라</span>
+    </button>
+  </nav>
+
+  <!-- ================= FLOATING ATELIER PANEL ================= -->
+  <aside class="panel open" id="panel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle">의상</div>
+      <button class="panel-close" id="panelClose" type="button" aria-label="close">×</button>
+    </div>
+    <div class="panel-body" id="panelBody">
+
+      <!-- ---------- GARMENT ---------- -->
+      <section class="pane" data-pane="garment">
+        <div class="sec-label" data-i18n="secGarment">의상 컬렉션</div>
+        <div class="card-grid two" id="garmentButtons"></div>
+
+        <div class="sec-label gap" data-i18n="secGarmentImport">커스텀 의상 불러오기</div>
+        <select id="importFitMode" class="select-input">
+          <option value="auto_top" data-i18n="fitTop">맞춤: 상의 자동 배치</option>
+          <option value="auto_waist" data-i18n="fitWaist">맞춤: 허리·엉덩이 자동</option>
+          <option value="auto_cape" data-i18n="fitCape">맞춤: 어깨 자동 배치</option>
+          <option value="keep" data-i18n="fitKeep">맞춤: 원본 위치 유지</option>
+        </select>
+        <input type="file" id="importFileInput" accept=".obj,.glb,.gltf" hidden />
+        <button class="btn full" id="btnImportGarment" type="button" style="margin-top:8px;" data-i18n="btnImport">의상 파일 열기</button>
+        <div class="hidden" id="customFitPanel">
+          <div class="slider-row">
+            <div class="slider-head"><span data-i18n="impScale">크기</span><span id="valImpScale">1.00</span></div>
+            <input type="range" id="sldImpScale" min="0.4" max="2.0" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span data-i18n="impY">높이 오프셋</span><span id="valImpY">0.00m</span></div>
+            <input type="range" id="sldImpY" min="-0.5" max="0.5" step="0.02" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span data-i18n="impZ">전후 오프셋</span><span id="valImpZ">0.00m</span></div>
+            <input type="range" id="sldImpZ" min="-0.3" max="0.3" step="0.01" value="0.0" />
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- FABRIC ---------- -->
+      <section class="pane hidden" data-pane="fabric">
+        <div class="sec-label" data-i18n="secFabric">원단 컬렉션</div>
+        <div class="card-grid two" id="fabricButtons"></div>
+        <div class="tint-row">
+          <label class="tint-label" for="fabricTint">
+            <span class="tint-chip"><input type="color" id="fabricTint" value="#c94f6d" /></span>
+            <span data-i18n="fabricTint">커스텀 컬러</span>
+          </label>
+          <button class="btn small" id="btnTintReset" type="button" data-i18n="fabricTintReset">기본색으로</button>
+        </div>
+      </section>
+
+      <!-- ---------- POSE ---------- -->
+      <section class="pane hidden" data-pane="pose">
+        <div class="sec-label" data-i18n="secPose">포즈 프리셋</div>
+        <p class="note" data-i18n="poseHint"></p>
+        <div class="card-grid two pose-grid" id="poseButtons"></div>
+
+        <div class="sec-label gap" data-i18n="secMode">인터랙션 모드</div>
+        <div class="btn-grid two" id="modeButtons">
+          <button class="btn active" data-mode="untie" type="button" data-i18n="modeUntie">매듭 풀기</button>
+          <button class="btn" data-mode="drag" type="button" data-i18n="modeDrag">원단 잡기</button>
+          <button class="btn" data-mode="pin" type="button" data-i18n="modePin">매듭 추가</button>
+          <button class="btn" data-mode="wind" type="button" data-i18n="modeWind">바람</button>
+        </div>
+        <div class="pin-tools hidden" id="pinTools">
+          <div class="note acc" data-i18n="pinNote"></div>
+          <div class="btn-grid two" style="margin-top:7px;">
+            <button class="btn small" id="btnSavePins" type="button" data-i18n="btnSavePins">매듭 저장</button>
+            <button class="btn small" id="btnClearPins" type="button" data-i18n="btnClearPins">매듭 모두 삭제</button>
+          </div>
+        </div>
+
+        <div class="sec-label gap" data-i18n="secQuick">빠른 동작</div>
+        <div class="btn-grid two">
+          <button class="btn gold" id="btnReset" type="button" data-i18n="btnReset">전체 복원</button>
+          <button class="btn" id="btnUntieNext" type="button" data-i18n="btnUntieNext">다음 풀기</button>
+          <button class="btn" id="btnUntieLeft" type="button" data-i18n="btnUntieLeft">왼쪽 풀기</button>
+          <button class="btn" id="btnUntieRight" type="button" data-i18n="btnUntieRight">오른쪽 풀기</button>
+          <button class="btn span2" id="btnPatHip" type="button" data-i18n="btnPatHip">힙 탭</button>
+        </div>
+      </section>
+
+      <!-- ---------- BODY / LOOK ---------- -->
+      <section class="pane hidden" data-pane="body">
+        <div class="sec-label" data-i18n="secPresets">체형 프리셋</div>
+        <div class="btn-grid four" id="avatarPresetButtons">
+          <button class="btn small" data-preset="golden" type="button" data-i18n="presetGolden">황금 비율</button>
+          <button class="btn small" data-preset="hourglass" type="button" data-i18n="presetHourglass">볼륨 S라인</button>
+          <button class="btn small" data-preset="runway" type="button" data-i18n="presetRunway">슬림 런웨이</button>
+          <button class="btn small" data-preset="petite" type="button" data-i18n="presetPetite">아담 체형</button>
+        </div>
+        <div class="btn-grid two" style="margin-top:7px;">
+          <button class="btn gold" id="btnRandomAvatar" type="button" data-i18n="btnRandomAvatar">랜덤 스타일링</button>
+          <button class="btn" id="btnResetAvatar" type="button" data-i18n="btnResetAvatar">기본값으로</button>
+        </div>
+
+        <div class="sec-label gap" data-i18n="secSkin">피부 / 조각 재질</div>
+        <div class="swatch-row" id="skinSwatches"></div>
+
+        <div class="sec-label gap" data-i18n="secHead">페이스 스타일</div>
+        <div class="btn-grid two" id="headModeButtons">
+          <button class="btn" data-head="blank" type="button" data-i18n="headBlank">클래식 마네킹</button>
+          <button class="btn" data-head="sculpt" type="button" data-i18n="headSculpt">조각 얼굴</button>
+        </div>
+
+        <div class="sec-label gap" data-i18n="secHair">헤어 스타일</div>
+        <div class="btn-grid three" id="hairButtons">
+          <button class="btn small" data-hair="none" type="button" data-i18n="hairNone">없음</button>
+          <button class="btn small" data-hair="bob" type="button" data-i18n="hairBob">보브</button>
+          <button class="btn small" data-hair="ponytail" type="button" data-i18n="hairPonytail">포니테일</button>
+          <button class="btn small" data-hair="waves" type="button" data-i18n="hairWaves">롱 웨이브</button>
+          <button class="btn small" data-hair="midwavy" type="button" data-i18n="hairMidwavy">미디움 웨이브</button>
+          <button class="btn small" data-hair="bun" type="button" data-i18n="hairBun">탑 바운</button>
+        </div>
+        <div class="sec-label gap" data-i18n="secHairColor">헤어 컬러</div>
+        <div class="swatch-row" id="hairColorSwatches"></div>
+
+        <div id="faceOnlyBlock">
+          <div class="sec-label gap" data-i18n="secIrisLip">아이리스 / 립 컬러</div>
+          <div class="swatch-row" id="irisSwatches" style="margin-bottom:7px;"></div>
+          <div class="swatch-row" id="lipSwatches"></div>
+        </div>
+
+        <details class="fold" open>
+          <summary><span data-i18n="secBodySculpt">체형 조각</span></summary>
+          <div class="fold-body">
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="bodyHeight">키</span><span id="valBodyHeight">1.00</span></div>
+              <input type="range" id="sldBodyHeight" min="0.90" max="1.10" step="0.01" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="bodyBust">가슴</span><span id="valBodyBust">1.00</span></div>
+              <input type="range" id="sldBodyBust" min="0.76" max="1.38" step="0.01" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="bodyWaist">허리</span><span id="valBodyWaist">1.00</span></div>
+              <input type="range" id="sldBodyWaist" min="0.76" max="1.28" step="0.01" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="bodyHips">엉덩이</span><span id="valBodyHips">1.00</span></div>
+              <input type="range" id="sldBodyHips" min="0.80" max="1.32" step="0.01" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="bodyShoulders">어깨</span><span id="valBodyShoulders">1.00</span></div>
+              <input type="range" id="sldBodyShoulders" min="0.86" max="1.16" step="0.01" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="bodyLegs">다리 길이</span><span id="valBodyLegs">1.00</span></div>
+              <input type="range" id="sldBodyLegs" min="0.88" max="1.14" step="0.01" value="1.00" />
+            </div>
+          </div>
+        </details>
+
+        <details class="fold" id="faceSculptSection">
+          <summary><span data-i18n="secFaceSculpt">얼굴 조각</span></summary>
+          <div class="fold-body">
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceSlim">얼굴 갸름함</span><span id="valFaceSlim">0.25</span></div>
+              <input type="range" id="sldFaceSlim" min="0" max="1" step="0.02" value="0.25" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceChin">턱선</span><span id="valFaceChin">0.20</span></div>
+              <input type="range" id="sldFaceChin" min="0" max="1" step="0.02" value="0.20" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceCheek">볼 볼륨</span><span id="valFaceCheek">0.15</span></div>
+              <input type="range" id="sldFaceCheek" min="0" max="1" step="0.02" value="0.15" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceNose">콧대</span><span id="valFaceNose">0.35</span></div>
+              <input type="range" id="sldFaceNose" min="0" max="1" step="0.02" value="0.35" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceLip">입술 볼륨</span><span id="valFaceLip">0.35</span></div>
+              <input type="range" id="sldFaceLip" min="0" max="1" step="0.02" value="0.35" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceBrow">눈썹 아치</span><span id="valFaceBrow">0.30</span></div>
+              <input type="range" id="sldFaceBrow" min="0" max="1" step="0.02" value="0.30" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceEyeSize">눈 크기</span><span id="valFaceEyeSize">1.00</span></div>
+              <input type="range" id="sldFaceEyeSize" min="0.78" max="1.25" step="0.01" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceEyeSpace">눈 간격</span><span id="valFaceEyeSpace">1.00</span></div>
+              <input type="range" id="sldFaceEyeSpace" min="0.85" max="1.18" step="0.01" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span data-i18n="faceEyeSlant">눈꼬리 각도</span><span id="valFaceEyeSlant">0.08</span></div>
+              <input type="range" id="sldFaceEyeSlant" min="-0.25" max="0.35" step="0.01" value="0.08" />
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- ---------- LIGHT / PHYSICS ---------- -->
+      <section class="pane hidden" data-pane="light">
+        <div class="sec-label" data-i18n="secLight">조명 프리셋</div>
+        <div class="light-grid" id="lightButtons"></div>
+
+        <div class="sec-label gap" data-i18n="secPhys">물리 파라미터</div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="physGravity">중력</span><span id="valGravity">-9.8</span></div>
+          <input type="range" id="sldGravity" min="-18" max="-2" step="0.2" value="-9.8" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="physStiff">원단 강성</span><span id="valStiffness">0.35</span></div>
+          <input type="range" id="sldStiffness" min="0.05" max="1.0" step="0.05" value="0.35" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="physWind">바람</span><span id="valWind">0.0</span></div>
+          <input type="range" id="sldWind" min="0" max="6.0" step="0.2" value="0.0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="physSpeed">재생 속도</span><span id="valSpeed">1.0x</span></div>
+          <input type="range" id="sldSpeed" min="0.2" max="1.2" step="0.1" value="1.0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="physJiggle">탄성 (Q-바운스)</span><span id="valJiggle">1.0</span></div>
+          <input type="range" id="sldJiggle" min="0.0" max="1.8" step="0.1" value="1.0" />
+        </div>
+
+        <div class="sec-label gap" data-i18n="secDebug">디스플레이</div>
+        <div class="btn-grid two">
+          <button class="btn" id="btnColliders" type="button" data-i18n="btnColliders">충돌체 보기</button>
+          <button class="btn" id="btnWire" type="button" data-i18n="btnWire">와이어프레임</button>
+        </div>
+      </section>
+
+      <!-- ---------- CAMERA ---------- -->
+      <section class="pane hidden" data-pane="camera">
+        <div class="sec-label" data-i18n="secCam">카메라 프리셋</div>
+        <div class="btn-grid three" id="cameraButtons">
+          <button class="btn active" data-cam="full" type="button" data-i18n="camFull">전신</button>
+          <button class="btn" data-cam="waist" type="button" data-i18n="camWaist">허리</button>
+          <button class="btn" data-cam="upper" type="button" data-i18n="camUpper">상반신</button>
+          <button class="btn" data-cam="top" type="button" data-i18n="camTop">상단</button>
+          <button class="btn" data-cam="feet" type="button" data-i18n="camFeet">발끝</button>
+          <button class="btn" data-cam="side" type="button" data-i18n="camSide">측면</button>
+          <button class="btn" data-cam="face" type="button" data-i18n="camFace">얼굴</button>
+          <button class="btn" data-cam="back" type="button" data-i18n="camBack">뒷면</button>
+          <button class="btn" id="btnCamReset" type="button" data-i18n="btnReset">전체 복원</button>
+        </div>
+        <div class="sec-label gap" data-i18n="secCameraExtra">시네마틱</div>
+        <div class="btn-grid two">
+          <button class="btn gold" id="btnTurntable2" type="button" data-i18n="btnTurntable">턴테이블</button>
+          <button class="btn" id="btnSnapshot2" type="button" data-i18n="btnSnapshot">4K 스냅샷</button>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+  <div class="hint-bar" id="hintBar" data-i18n="hintBar">골드 링을 클릭하거나 당겨 매듭 풀기</div>
+  <div class="toast" id="toast"></div>
+  <div class="ring-tooltip" id="ringTooltip"></div>
+
+  <script defer src="chunk-mannequin0.js"></script>
+  <script defer src="chunk-mannequin1.js"></script>
+  <script defer src="chunk-models.js"></script>
+  <script defer src="bundle.js"></script>
+</body>
+</html>
